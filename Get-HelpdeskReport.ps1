@@ -120,3 +120,27 @@ Invoke-Check -Name 'Prueba fallo' -ScriptBlock { Get-Item 'C:\no-existe' -ErrorA
 Invoke-Check -Name 'Prueba admin' -RequiresAdmin -ScriptBlock { 'solo admin' }
 $Report
 $CheckErrors
+
+# --- Bloque 3: Sistema ---
+Invoke-Check -Name 'Sistema' -ScriptBlock {
+    $os  = Get-CimInstance -ClassName Win32_OperatingSystem -ErrorAction Stop
+    $cs  = Get-CimInstance -ClassName Win32_ComputerSystem  -ErrorAction Stop
+    $reg = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' -ErrorAction Stop
+    $uptime = (Get-Date) - $os.LastBootUpTime
+
+    [pscustomobject]@{
+        Equipo         = $env:COMPUTERNAME
+        Usuario        = "$env:USERDOMAIN\$env:USERNAME"
+        Dominio        = $cs.Domain
+        Fabricante     = $cs.Manufacturer
+        Modelo         = $cs.Model
+        SistemaOp      = $os.Caption
+        VersionWindows = $reg.DisplayVersion
+        Compilacion    = $os.BuildNumber
+        UltimoArranque = $os.LastBootUpTime
+        Uptime         = '{0}d {1}h {2}m' -f $uptime.Days, $uptime.Hours, $uptime.Minutes
+    }
+}
+
+# TEMPORAL: ver el resultado
+$Report['Sistema'] | Format-List
