@@ -76,3 +76,47 @@ Write-Verbose "DiskWarningPercent : $DiskWarningPercent"
 Write-Verbose "ConnectivityTarget : $($ConnectivityTarget -join ', ')"
 Write-Verbose "EventHours         : $EventHours"
 Write-Verbose "MaxEvents          : $MaxEvents"
+
+# --- ¿Se ejecuta como administrador? ---
+$IsAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
+    [Security.Principal.WindowsBuiltInRole]::Administrator)
+Write-Verbose "Ejecutando como administrador: $IsAdmin"
+
+# --- Dónde se guardan los resultados y los errores ---
+$Report      = [ordered]@{}
+$CheckErrors = New-Object System.Collections.Generic.List[object]
+
+function Invoke-Check {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [string]$Name,
+
+        [Parameter(Mandatory)]
+        [scriptblock]$ScriptBlock,
+
+        [switch]$RequiresAdmin
+    )
+
+    if ($RequiresAdmin -and -not $IsAdmin) {
+        Write-Warning "[$Name] Requiere permisos de administrador. Se omite."
+        $CheckErrors.Add([pscustomobject]@{ Check = $Name; Error = 'Requiere permisos de administrador' })
+        return
+    }
+
+    Write-Verbose "Ejecutando comprobación: $Name"
+    try {
+        $Report[$Name] = & $ScriptBlock
+    }
+    catch {
+        Write-Warning "[$Name] Error: $($_.Exception.Message)"
+        $CheckErrors.Add([pscustomobject]@{ Check = $Name; Error = $_.Exception.Message })
+    }
+}
+
+# --- PRUEBAS TEMPORALES (las borraremos) ---
+Invoke-Check -Name 'Prueba OK'    -ScriptBlock { 'todo bien' }
+Invoke-Check -Name 'Prueba fallo' -ScriptBlock { Get-Item 'C:\no-existe' -ErrorAction Stop }
+Invoke-Check -Name 'Prueba admin' -RequiresAdmin -ScriptBlock { 'solo admin' }
+$Report
+$CheckErrors
