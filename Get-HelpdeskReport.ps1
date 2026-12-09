@@ -223,6 +223,23 @@ Invoke-Check -Name 'Conectividad' -ScriptBlock {
     }
 }
 
+# --- Bloque 7: Impresoras ---
+Invoke-Check -Name 'Impresoras' -ScriptBlock {
+    $default = Get-CimInstance -ClassName Win32_Printer -Filter 'Default=TRUE' -ErrorAction Stop |
+        Select-Object -First 1 -ExpandProperty Name
+
+    Get-Printer -ErrorAction Stop | ForEach-Object {
+        [pscustomobject]@{
+            Nombre         = $_.Name
+            Predeterminada = if ($_.Name -eq $default) { 'Sí' } else { '' }
+            Estado         = $_.PrinterStatus
+            Puerto         = $_.PortName
+            Driver         = $_.DriverName
+            Compartida     = $_.Shared
+        }
+    }
+}
+
 # =====================================================================
 # TEMPORAL: ver resultados (lo cambiaremos en el bloque 10)
 # Los bloques nuevos van SIEMPRE ENCIMA de esta línea
