@@ -153,12 +153,6 @@ Invoke-Check -Name 'Disco' -ScriptBlock {
         }
 }
 
-# TEMPORAL: ver resultados (lo cambiaremos en el bloque 10)
-foreach ($key in $Report.Keys) {
-    Write-Host "`n=== $key ===" -ForegroundColor Cyan
-    $Report[$key] | Format-List
-}
-
 # --- Bloque 5: Memoria ---
 Invoke-Check -Name 'Memoria' -ScriptBlock {
     $os = Get-CimInstance -ClassName Win32_OperatingSystem -ErrorAction Stop
@@ -173,4 +167,67 @@ Invoke-Check -Name 'Memoria' -ScriptBlock {
         DisponibleGB = $freeGB
         UsoPct       = $usedPct
     }
+}
+
+# --- Bloque 6a: Red ---
+Invoke-Check -Name 'Red' -ScriptBlock {
+    Get-NetIPConfiguration -ErrorAction Stop |
+        Where-Object { $_.NetAdapter.Status -eq 'Up' } |
+        ForEach-Object {
+            $cfg = $_
+            $ip  = ''
+            $gw  = ''
+            $dns = ''
+
+            # Con StrictMode, comprobamos que cada dato existe antes de leerlo
+            if ($cfg.IPv4Address)        { $ip = ($cfg.IPv4Address        | ForEach-Object { $_.IPAddress }) -join ', ' }
+            if ($cfg.IPv4DefaultGateway) { $gw = ($cfg.IPv4DefaultGateway | ForEach-Object { $_.NextHop })   -join ', ' }
+            if ($cfg.DNSServer) {
+                $dns = ($cfg.DNSServer |
+                    Where-Object { $_.AddressFamily -eq 2 } |      # 2 = IPv4
+                    ForEach-Object { $_.ServerAddresses }) -join ', '
+            }
+
+            [pscustomobject]@{
+                Adaptador   = $cfg.InterfaceAlias
+                Descripcion = $cfg.InterfaceDescription
+                IPv4        = $ip
+                Gateway     = $gw
+                DNS         = $dns
+            }
+        }
+}
+
+# --- Bloque 6b: Conectividad ---
+Invoke-Check -Name 'Conectividad' -ScriptBlock {
+    $gateways = @(Get-NetIPConfiguration -ErrorAction Stop |
+        Where-Object { $_.IPv4DefaultGateway } |
+        ForEach-Object { $_.IPv4DefaultGateway | ForEach-Object { $_.NextHop } })
+
+    $targets  = @($gateways | ForEach-Object { [pscustomobject]@{ Tipo = 'Puerta de enlace'; Destino = $_ } })
+    $targets += @($ConnectivityTarget | ForEach-Object { [pscustomobject]@{ Tipo = 'Externo'; Destino = $_ } })
+
+    foreach ($t in $targets) {
+        $dns = 'N/A'
+        if ($t.Destino -notmatch '^\d{1,3}(\.\d{1,3}){3}$') {
+            try   { Resolve-DnsName -Name $t.Destino -ErrorAction Stop | Out-Null; $dns = 'OK' }
+            catch { $dns = 'FALLA' }
+        }
+
+        [pscustomobject]@{
+            Tipo    = $t.Tipo
+            Destino = $t.Destino
+            DNS     = $dns
+            Ping    = if (Test-Connection -ComputerName $t.Destino -Count 2 -Quiet) { 'OK' } else { 'FALLA' }
+        }
+    }
+}
+
+# =====================================================================
+# TEMPORAL: ver resultados (lo cambiaremos en el bloque 10)
+# Los bloques nuevos van SIEMPRE ENCIMA de esta línea
+# =====================================================================
+foreach ($key in $Report.Keys) {
+    Write-Host "`n=== $key ===" -ForegroundColor Cyan
+    $Report[$key] | Format-List
 }
