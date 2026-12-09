@@ -44,8 +44,10 @@
 
 .NOTES
     Autor    : David (DavidStudio7)
-    Versión  : 0.1.0
+    Versión  : 1.0.0
     Requiere : Windows 10/11, PowerShell 5.1 o superior.
+    Permisos : No requiere administrador. Las comprobaciones que lo necesiten
+               se marcan con -RequiresAdmin y se omiten con aviso.
 #>
 [CmdletBinding()]
 param(
@@ -247,14 +249,15 @@ Invoke-Check -Name 'Actualizaciones' -ScriptBlock {
     $result   = $searcher.Search("IsInstalled=0 and IsHidden=0")
 
     if ($result.Updates.Count -eq 0) {
-        [pscustomobject]@{ Titulo = 'No hay actualizaciones pendientes'; KB = ''; Obligatoria = '' }
+        [pscustomobject]@{ KB = ''; Obligatoria = ''; Titulo = 'No hay actualizaciones pendientes' }
     }
     else {
         foreach ($u in $result.Updates) {
+            # El título va al final para que, si es largo, se parta sin ocultar columnas
             [pscustomobject]@{
-                Titulo      = $u.Title
                 KB          = ($u.KBArticleIDs | ForEach-Object { "KB$_" }) -join ', '
                 Obligatoria = $u.IsMandatory
+                Titulo      = $u.Title
             }
         }
     }
@@ -303,10 +306,106 @@ Invoke-Check -Name 'Eventos' -ScriptBlock {
 }
 
 # =====================================================================
-# TEMPORAL: ver resultados (lo cambiaremos en el bloque 10)
-# Los bloques nuevos van SIEMPRE ENCIMA de esta línea
+# Bloque 10: Salida por consola
 # =====================================================================
+$generated = Get-Date
+
+Write-Host ''
+Write-Host '==============================================' -ForegroundColor Cyan
+Write-Host ' INFORME HELPDESK' -ForegroundColor Cyan
+Write-Host (' Equipo : {0}' -f $env:COMPUTERNAME)
+Write-Host (' Fecha  : {0}' -f $generated.ToString('dd/MM/yyyy HH:mm:ss'))
+Write-Host (' Admin  : {0}' -f $(if ($IsAdmin) { 'Sí' } else { 'No' }))
+Write-Host '==============================================' -ForegroundColor Cyan
+
 foreach ($key in $Report.Keys) {
-    Write-Host "`n=== $key ===" -ForegroundColor Cyan
-    $Report[$key] | Format-List
+    Write-Host "`n--- $key ---" -ForegroundColor Cyan
+    $items = @($Report[$key] | Where-Object { $null -ne $_ })
+
+    if     ($items.Count -eq 0) { Write-Host '  (sin datos)' }
+    elseif ($items.Count -eq 1) { $items | Format-List | Out-Host }
+    else                        { $items | Format-Table -AutoSize -Wrap | Out-Host }
+}
+
+if ($CheckErrors.Count -gt 0) {
+    Write-Host "`n--- Comprobaciones con incidencias ---" -ForegroundColor Yellow
+    $CheckErrors | Format-Table -AutoSize -Wrap | Out-Host
+}
+else {
+    Write-Host "`nTodas las comprobaciones se completaron sin errores." -ForegroundColor Green
+}
+
+# =====================================================================
+# Bloque 11: Exportación a HTML y CSV
+# =====================================================================
+if ($Export) {
+    try {
+        if (-not (Test-Path -Path $OutputPath)) {
+            New-Item -Path $OutputPath -ItemType Directory -Force -ErrorAction Stop | Out-Null
+        }
+        $baseName = 'HelpdeskReport_{0}_{1}' -f $env:COMPUTERNAME, $generated.ToString('yyyyMMdd_HHmmss')
+
+        # Secciones a exportar: resultados + incidencias (si las hay)
+        $sections = [ordered]@{}
+        foreach ($key in $Report.Keys) { $sections[$key] = @($Report[$key] | Where-Object { $null -ne $_ }) }
+        if ($CheckErrors.Count -gt 0) { $sections['Incidencias'] = @($CheckErrors) }
+
+        if ($Export -contains 'Html') {
+            $body = foreach ($key in $sections.Keys) {
+                if ($sections[$key].Count -gt 0) {
+                    $sections[$key] | ConvertTo-Html -Fragment -PreContent "<h2>$key</h2>" | Out-String
+                }
+                else { "<h2>$key</h2><p>(sin datos)</p>" }
+            }
+
+            # Montamos la página a mano para controlar el resultado (sin tablas vacías)
+            $html = @"
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Informe Helpdesk - $env:COMPUTERNAME</title>
+<style>
+body { font-family: "Segoe UI", Arial, sans-serif; margin: 20px; color: #222; }
+h1, h2 { color: #1f4e79; }
+h2 { border-bottom: 2px solid #1f4e79; padding-bottom: 4px; margin-top: 28px; }
+table { border-collapse: collapse; margin-bottom: 10px; }
+th, td { border: 1px solid #ccc; padding: 4px 8px; text-align: left; font-size: 13px; }
+th { background: #1f4e79; color: #fff; }
+tr:nth-child(even) { background: #f3f6fa; }
+</style>
+</head>
+<body>
+<h1>Informe Helpdesk - $env:COMPUTERNAME</h1>
+<p>Generado: $($generated.ToString('dd/MM/yyyy HH:mm:ss')) | Administrador: $IsAdmin</p>
+$($body -join "`n")
+</body>
+</html>
+"@
+            $htmlPath = Join-Path -Path $OutputPath -ChildPath "$baseName.html"
+            $html | Out-File -FilePath $htmlPath -Encoding UTF8 -ErrorAction Stop
+            Write-Host "`nInforme HTML: $htmlPath" -ForegroundColor Green
+        }
+
+        if ($Export -contains 'Csv') {
+            $rows = foreach ($key in $sections.Keys) {
+                $i = 0
+                foreach ($item in $sections[$key]) {
+                    $i++
+                    foreach ($prop in $item.PSObject.Properties) {
+                        # .ToString() usa el formato regional (30/11/2026, 471,4);
+                        # "$valor" usaría el formato invariante en inglés
+                        $value = if ($null -eq $prop.Value) { '' } else { $prop.Value.ToString() }
+                        [pscustomobject]@{ Seccion = $key; Elemento = $i; Campo = $prop.Name; Valor = $value }
+                    }
+                }
+            }
+            $csvPath = Join-Path -Path $OutputPath -ChildPath "$baseName.csv"
+            $rows | Export-Csv -Path $csvPath -NoTypeInformation -Encoding UTF8 -UseCulture -ErrorAction Stop
+            Write-Host "Informe CSV : $csvPath" -ForegroundColor Green
+        }
+    }
+    catch {
+        Write-Warning "No se pudo exportar el informe: $($_.Exception.Message)"
+    }
 }
