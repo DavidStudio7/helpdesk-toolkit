@@ -3,57 +3,55 @@
 
 # helpdesk-toolkit
 
-A PowerShell script that collects the diagnostic data a Tier 1 technician gathers by hand when a Windows ticket comes in, and exports it as HTML or CSV ready to attach to the ticket.
+Script de PowerShell que recoge los datos de diagnóstico que un técnico de N1 reúne a mano cuando entra un ticket de un equipo Windows, y los exporta en HTML o CSV listos para adjuntar al ticket.
 
-One run instead of ten minutes of clicking through Settings, `ipconfig` and Event Viewer.
-
-[Versión en español](README.es.md)
+Una ejecución en lugar de diez minutos de clics entre Configuración, `ipconfig` y el Visor de eventos.
 
 ---
 
-## Why This Exists
+## Por qué existe
 
-In Tier 1 support, most Windows tickets start with the same checklist: disk space, memory, network configuration, connectivity, the default printer, pending updates and recent errors in Event Viewer. Done by hand, it is slow and easy to skip a step.
+En soporte N1, la mayoría de tickets de Windows empiezan con la misma lista: espacio en disco, memoria, configuración de red, conectividad, impresora predeterminada, actualizaciones pendientes y errores recientes en el Visor de eventos. A mano es lento y es fácil saltarse un paso.
 
-Uptime is the one most often missed. With Fast Startup enabled, shutting down is not restarting, so "I already restarted it" is frequently not true. The report shows it on the first screen.
+El uptime es el que más se pasa por alto. Con el inicio rápido activado, apagar no es reiniciar, así que "ya lo he reiniciado" muchas veces no es verdad. El informe lo muestra en la primera pantalla.
 
 ---
 
-## What It Checks
+## Qué comprueba
 
-| Section | Data collected | Source |
+| Sección | Datos | Origen |
 | --- | --- | --- |
-| Sistema | Hostname, user, domain, model, Windows version, last boot, uptime | `Win32_OperatingSystem`, `Win32_ComputerSystem`, registry |
-| Disco | Total, used and free space per fixed drive, with a threshold warning | `Win32_LogicalDisk` |
-| Memoria | Total, used and available RAM | `Win32_OperatingSystem` |
-| Red | Active adapters, IPv4 address, gateway, DNS servers | `Get-NetIPConfiguration` |
-| Conectividad | Gateway, a public IP and a DNS name, tested separately | `Test-Connection`, `Resolve-DnsName` |
-| Impresoras | Installed printers, default printer, status | `Get-Printer`, `Win32_Printer` |
-| Actualizaciones | Pending Windows updates | Windows Update Agent COM API |
-| ReinicioPendiente | Whether Windows is waiting for a restart | Registry |
-| Eventos | Critical and error events from System and Application | `Get-WinEvent -FilterHashtable` |
+| Sistema | Nombre, usuario, dominio, modelo, versión de Windows, último arranque, uptime | `Win32_OperatingSystem`, `Win32_ComputerSystem`, registro |
+| Disco | Espacio total, usado y libre por unidad fija, con aviso por umbral | `Win32_LogicalDisk` |
+| Memoria | RAM total, en uso y disponible | `Win32_OperatingSystem` |
+| Red | Adaptadores activos, IPv4, puerta de enlace, servidores DNS | `Get-NetIPConfiguration` |
+| Conectividad | Puerta de enlace, una IP pública y un nombre DNS, por separado | `Test-Connection`, `Resolve-DnsName` |
+| Impresoras | Impresoras instaladas, predeterminada, estado | `Get-Printer`, `Win32_Printer` |
+| Actualizaciones | Actualizaciones de Windows pendientes | API COM del agente de Windows Update |
+| ReinicioPendiente | Si Windows está esperando un reinicio | Registro |
+| Eventos | Eventos críticos y de error de System y Application | `Get-WinEvent -FilterHashtable` |
 
-Testing the gateway, a public IP and a DNS name separately tells you which layer is failing. If the IP answers and the name does not, the problem is DNS, not "the internet".
-
----
-
-## Prerequisites
-
-- Windows 10 or 11.
-- Windows PowerShell 5.1, included with Windows.
-- No external modules and no administrator rights.
-- Network access for the connectivity tests and the update search.
+Probar por separado la puerta de enlace, una IP pública y un nombre DNS indica en qué capa está el fallo. Si la IP responde y el nombre no, el problema es el DNS, no "internet".
 
 ---
 
-## Installation
+## Requisitos previos
+
+- Windows 10 u 11.
+- Windows PowerShell 5.1, incluido en Windows.
+- Sin módulos externos y sin permisos de administrador.
+- Acceso a la red para las pruebas de conectividad y la búsqueda de actualizaciones.
+
+---
+
+## Instalación
 
 ```powershell
 git clone https://github.com/DavidStudio7/helpdesk-toolkit.git
 cd helpdesk-toolkit
 ```
 
-If you downloaded the ZIP instead, unblock the script first:
+Si lo has descargado como ZIP, desbloquea antes el script:
 
 ```powershell
 Unblock-File .\Get-HelpdeskReport.ps1
@@ -61,20 +59,20 @@ Unblock-File .\Get-HelpdeskReport.ps1
 
 ---
 
-## Configuration
+## Configuración
 
-There is no configuration file. Everything is set through parameters, and invalid values are rejected before anything runs.
+No hay archivo de configuración. Todo se indica con parámetros, y los valores incorrectos se rechazan antes de ejecutar nada.
 
-| Parameter | Description | Default |
+| Parámetro | Descripción | Por defecto |
 | --- | --- | --- |
-| `-Export` | `Html`, `Csv` or both | Console only |
-| `-OutputPath` | Folder for exported reports | User's Desktop (follows OneDrive redirection) |
-| `-DiskWarningPercent` | Free space percentage that triggers a warning (1 to 99) | `15` |
-| `-ConnectivityTarget` | Targets for the connectivity test | `1.1.1.1`, `www.microsoft.com` |
-| `-EventHours` | How far back to search Event Viewer, in hours (1 to 168) | `24` |
-| `-MaxEvents` | Maximum events per log (1 to 100) | `20` |
+| `-Export` | `Html`, `Csv` o ambos | Solo consola |
+| `-OutputPath` | Carpeta de los informes exportados | Escritorio del usuario (respeta la redirección de OneDrive) |
+| `-DiskWarningPercent` | Porcentaje de espacio libre que activa el aviso (1 a 99) | `15` |
+| `-ConnectivityTarget` | Destinos de la prueba de conectividad | `1.1.1.1`, `www.microsoft.com` |
+| `-EventHours` | Horas hacia atrás en el Visor de eventos (1 a 168) | `24` |
+| `-MaxEvents` | Máximo de eventos por registro (1 a 100) | `20` |
 
-Full help is built in:
+La ayuda completa está integrada:
 
 ```powershell
 Get-Help .\Get-HelpdeskReport.ps1 -Full
@@ -82,20 +80,20 @@ Get-Help .\Get-HelpdeskReport.ps1 -Full
 
 ---
 
-## Usage
+## Uso
 
 ```powershell
-# Console only
+# Solo consola
 .\Get-HelpdeskReport.ps1
 
-# Console, plus HTML and CSV on the Desktop
+# Consola, más HTML y CSV en el Escritorio
 .\Get-HelpdeskReport.ps1 -Export Html,Csv
 
-# Save to another folder and look back three days in Event Viewer
+# Guardar en otra carpeta y revisar tres días del Visor de eventos
 .\Get-HelpdeskReport.ps1 -Export Html -OutputPath C:\Temp -EventHours 72
 ```
 
-If the execution policy blocks the script, allow it for that run only instead of changing the machine's policy:
+Si la directiva de ejecución bloquea el script, permítelo solo para esa ejecución en lugar de cambiar la directiva del equipo:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\Get-HelpdeskReport.ps1
@@ -103,9 +101,9 @@ powershell -ExecutionPolicy Bypass -File .\Get-HelpdeskReport.ps1
 
 ---
 
-## Example Output
+## Ejemplo de salida
 
-Abridged, with made-up data. The script's output labels are in Spanish.
+Resumido y con datos inventados.
 
 ```text
 ==============================================
@@ -152,52 +150,52 @@ Informe HTML: C:\Users\jgarcia\Desktop\HelpdeskReport_PC-RECEPCION-01_20261201_0
 Informe CSV : C:\Users\jgarcia\Desktop\HelpdeskReport_PC-RECEPCION-01_20261201_094210.csv
 ```
 
-This one report already points at three likely causes: drive C: almost full, DNS resolution failing while the public IP answers, and twelve days of uptime with a restart pending.
+Este informe ya apunta a tres causas probables: disco C: casi lleno, la resolución DNS falla aunque la IP pública responde, y doce días de uptime con un reinicio pendiente.
 
-The CSV is flattened to `Seccion;Elemento;Campo;Valor` because each section has different columns. It uses the regional list separator and number format, so Excel in a Spanish locale opens it in columns with `471,4` rather than `471.4`.
-
----
-
-## How Failures Are Handled
-
-Every check runs through one function, `Invoke-Check`, inside a `try/catch`. Cmdlets are called with `-ErrorAction Stop`, because `try/catch` does not see non-terminating errors otherwise. A failed check is recorded under "Comprobaciones con incidencias" and the script moves on to the next one.
+El CSV se aplana en `Seccion;Elemento;Campo;Valor` porque cada sección tiene columnas distintas. Usa el separador y el formato numérico regionales, así que Excel en español lo abre en columnas y con `471,4` en lugar de `471.4`.
 
 ---
 
-## Limitations
+## Cómo se gestionan los fallos
 
-- Runs on the local machine only. There is no remote execution yet.
-- The connectivity test uses ICMP. On networks that block ping it reports `FALLA` even when HTTPS works.
-- The network section reports IPv4 only.
-- The update search can take from 30 seconds to two minutes. On machines managed by WSUS, results reflect the WSUS server, not Microsoft Update.
-- Only the first line of each event message is kept.
-- The `-RequiresAdmin` mechanism exists, but no current check needs elevation. The Security log, for example, is not read.
-- Tested on one machine: Windows 11 Pro 25H2 with Windows PowerShell 5.1. Not yet tested on PowerShell 7 or Windows 10.
+Cada comprobación pasa por una sola función, `Invoke-Check`, dentro de un `try/catch`. Los cmdlets se llaman con `-ErrorAction Stop`, porque sin eso `try/catch` no captura los errores no terminantes. Una comprobación fallida queda anotada en "Comprobaciones con incidencias" y el script pasa a la siguiente.
 
 ---
 
-## Dependencies and Supported Environments
+## Limitaciones
 
-| Component | Role |
+- Solo funciona en el equipo local. Todavía no hay ejecución remota.
+- La prueba de conectividad usa ICMP. En redes que bloquean el ping marca `FALLA` aunque HTTPS funcione.
+- La sección de red solo muestra IPv4.
+- La búsqueda de actualizaciones puede tardar de 30 segundos a dos minutos. En equipos gestionados por WSUS, el resultado refleja el servidor WSUS, no Microsoft Update.
+- De cada evento solo se guarda la primera línea del mensaje.
+- El mecanismo `-RequiresAdmin` existe, pero ninguna comprobación actual necesita elevación. Por ejemplo, no se lee el registro Security.
+- Probado en un solo equipo: Windows 11 Pro 25H2 con Windows PowerShell 5.1. Aún no se ha probado en PowerShell 7 ni en Windows 10.
+
+---
+
+## Dependencias y entornos compatibles
+
+| Componente | Función |
 | --- | --- |
-| Windows PowerShell 5.1 | Runtime |
-| CIM (`root\cimv2`) | System, disk, memory and default printer data |
-| `NetTCPIP` module | Network configuration |
-| `DnsClient` module | Name resolution test |
-| `PrintManagement` module | Printer list and status |
-| Windows Update Agent | Pending updates search |
+| Windows PowerShell 5.1 | Entorno de ejecución |
+| CIM (`root\cimv2`) | Datos de sistema, disco, memoria e impresora predeterminada |
+| Módulo `NetTCPIP` | Configuración de red |
+| Módulo `DnsClient` | Prueba de resolución de nombres |
+| Módulo `PrintManagement` | Lista y estado de impresoras |
+| Agente de Windows Update | Búsqueda de actualizaciones pendientes |
 
-All of these ship with Windows 10 and 11.
+Todos vienen incluidos en Windows 10 y 11.
 
 ---
 
-## License
+## Licencia
 
 [MIT](LICENSE)
 
 ---
 
-## Author
+## Autor
 
 David
 
