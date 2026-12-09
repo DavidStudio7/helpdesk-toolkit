@@ -158,3 +158,19 @@ foreach ($key in $Report.Keys) {
     Write-Host "`n=== $key ===" -ForegroundColor Cyan
     $Report[$key] | Format-List
 }
+
+# --- Bloque 5: Memoria ---
+Invoke-Check -Name 'Memoria' -ScriptBlock {
+    $os = Get-CimInstance -ClassName Win32_OperatingSystem -ErrorAction Stop
+
+    $totalGB = [math]::Round($os.TotalVisibleMemorySize / 1MB, 1)
+    $freeGB  = [math]::Round($os.FreePhysicalMemory / 1MB, 1)
+    $usedPct = [math]::Round((($os.TotalVisibleMemorySize - $os.FreePhysicalMemory) / $os.TotalVisibleMemorySize) * 100, 1)
+
+    [pscustomobject]@{
+        TotalGB      = $totalGB
+        EnUsoGB      = [math]::Round($totalGB - $freeGB, 1)
+        DisponibleGB = $freeGB
+        UsoPct       = $usedPct
+    }
+}
