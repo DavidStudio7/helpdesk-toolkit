@@ -272,6 +272,36 @@ Invoke-Check -Name 'ReinicioPendiente' -ScriptBlock {
     }
 }
 
+# --- Bloque 9: Errores del visor de eventos ---
+Invoke-Check -Name 'Eventos' -ScriptBlock {
+    $since = (Get-Date).AddHours(-$EventHours)
+
+    foreach ($log in 'System', 'Application') {
+        try {
+            Get-WinEvent -FilterHashtable @{ LogName = $log; Level = 1, 2; StartTime = $since } `
+                         -MaxEvents $MaxEvents -ErrorAction Stop |
+                ForEach-Object {
+                    [pscustomobject]@{
+                        Registro = $log
+                        Fecha    = $_.TimeCreated
+                        Nivel    = $_.LevelDisplayName
+                        Origen   = $_.ProviderName
+                        Id       = $_.Id
+                        Mensaje  = if ($_.Message) { ($_.Message -split "`r?`n")[0] } else { '(sin descripción)' }
+                    }
+                }
+        }
+        catch {
+            # Si no hay eventos, Get-WinEvent da error: eso no es un fallo
+            if ($_.FullyQualifiedErrorId -like 'NoMatchingEventsFound*') {
+                [pscustomobject]@{ Registro = $log; Fecha = ''; Nivel = ''; Origen = ''; Id = ''
+                                   Mensaje = "Sin errores en las últimas $EventHours h" }
+            }
+            else { throw }
+        }
+    }
+}
+
 # =====================================================================
 # TEMPORAL: ver resultados (lo cambiaremos en el bloque 10)
 # Los bloques nuevos van SIEMPRE ENCIMA de esta línea
