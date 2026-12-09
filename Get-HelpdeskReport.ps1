@@ -114,13 +114,6 @@ function Invoke-Check {
     }
 }
 
-# --- PRUEBAS TEMPORALES (las borraremos) ---
-Invoke-Check -Name 'Prueba OK'    -ScriptBlock { 'todo bien' }
-Invoke-Check -Name 'Prueba fallo' -ScriptBlock { Get-Item 'C:\no-existe' -ErrorAction Stop }
-Invoke-Check -Name 'Prueba admin' -RequiresAdmin -ScriptBlock { 'solo admin' }
-$Report
-$CheckErrors
-
 # --- Bloque 3: Sistema ---
 Invoke-Check -Name 'Sistema' -ScriptBlock {
     $os  = Get-CimInstance -ClassName Win32_OperatingSystem -ErrorAction Stop
@@ -142,5 +135,26 @@ Invoke-Check -Name 'Sistema' -ScriptBlock {
     }
 }
 
-# TEMPORAL: ver el resultado
-$Report['Sistema'] | Format-List
+# --- Bloque 4: Disco ---
+Invoke-Check -Name 'Disco' -ScriptBlock {
+    Get-CimInstance -ClassName Win32_LogicalDisk -Filter 'DriveType=3' -ErrorAction Stop |
+        ForEach-Object {
+            $freePct = if ($_.Size) { [math]::Round(($_.FreeSpace / $_.Size) * 100, 1) } else { 0 }
+
+            [pscustomobject]@{
+                Unidad   = $_.DeviceID
+                Etiqueta = $_.VolumeName
+                TotalGB  = [math]::Round($_.Size / 1GB, 1)
+                UsadoGB  = [math]::Round(($_.Size - $_.FreeSpace) / 1GB, 1)
+                LibreGB  = [math]::Round($_.FreeSpace / 1GB, 1)
+                LibrePct = $freePct
+                Estado   = if ($freePct -lt $DiskWarningPercent) { 'AVISO: poco espacio' } else { 'OK' }
+            }
+        }
+}
+
+# TEMPORAL: ver resultados (lo cambiaremos en el bloque 10)
+foreach ($key in $Report.Keys) {
+    Write-Host "`n=== $key ===" -ForegroundColor Cyan
+    $Report[$key] | Format-List
+}
