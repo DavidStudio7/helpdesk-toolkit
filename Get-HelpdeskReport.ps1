@@ -240,6 +240,38 @@ Invoke-Check -Name 'Impresoras' -ScriptBlock {
     }
 }
 
+# --- Bloque 8a: Actualizaciones pendientes ---
+Invoke-Check -Name 'Actualizaciones' -ScriptBlock {
+    $session  = New-Object -ComObject Microsoft.Update.Session
+    $searcher = $session.CreateUpdateSearcher()
+    $result   = $searcher.Search("IsInstalled=0 and IsHidden=0")
+
+    if ($result.Updates.Count -eq 0) {
+        [pscustomobject]@{ Titulo = 'No hay actualizaciones pendientes'; KB = ''; Obligatoria = '' }
+    }
+    else {
+        foreach ($u in $result.Updates) {
+            [pscustomobject]@{
+                Titulo      = $u.Title
+                KB          = ($u.KBArticleIDs | ForEach-Object { "KB$_" }) -join ', '
+                Obligatoria = $u.IsMandatory
+            }
+        }
+    }
+}
+
+# --- Bloque 8b: Reinicio pendiente ---
+Invoke-Check -Name 'ReinicioPendiente' -ScriptBlock {
+    $wu  = Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired'
+    $cbs = Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending'
+
+    [pscustomobject]@{
+        PorWindowsUpdate = $wu
+        PorComponentes   = $cbs
+        Resumen          = if ($wu -or $cbs) { 'SÍ - reiniciar el equipo' } else { 'No' }
+    }
+}
+
 # =====================================================================
 # TEMPORAL: ver resultados (lo cambiaremos en el bloque 10)
 # Los bloques nuevos van SIEMPRE ENCIMA de esta línea
