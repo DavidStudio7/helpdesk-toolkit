@@ -1,0 +1,10 @@
+# Informes generados: contienen datos reales del equipo
+HelpdeskReport_*.html
+HelpdeskReport_*.csv
+
+# Windows
+Thumbs.db
+desktop.ini
+
+# Editor
+.vscode/
